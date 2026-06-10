@@ -11,16 +11,13 @@ import string
 import re
 import json
 from datetime import datetime
-from flask import Flask, request, jsonify
-from flask_cors import CORS
-import logging
+from flask import request, jsonify
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+from shared import create_app, api_error_handler, register_index_route, register_status_route
+from shared.utils import calculate_sha256, format_duration
 
-app = Flask(__name__)
-CORS(app)
+app, logger = create_app(__name__)
+
 
 class PasswordAnalyzer:
     """Real password analyzer with entropy calculations and crack time estimation"""
@@ -84,7 +81,7 @@ class PasswordAnalyzer:
                 'securityChecks': security_checks,
                 'recommendations': recommendations,
                 'analysis': {
-                    'hash': self._calculate_password_hash(password),
+                    'hash': calculate_sha256(password),
                     'analysisTime': datetime.now().isoformat()
                 }
             }
@@ -160,7 +157,7 @@ class PasswordAnalyzer:
             else:
                 total_combinations = scenario['charset_size'] ** len(password)
                 seconds = total_combinations / scenario['guesses_per_second']
-                times.append(self._format_time(seconds))
+                times.append(format_duration(seconds))
         
         # Return the fastest crack time (worst case)
         return times[0] if times[0] != 'Instant' else 'Instant'
@@ -182,25 +179,6 @@ class PasswordAnalyzer:
     def _is_common_password(self, password):
         """Check if password is in common passwords list"""
         return password.lower() in [p.lower() for p in self.common_passwords]
-    
-    def _format_time(self, seconds):
-        """Format time in human-readable format"""
-        if seconds < 1:
-            return 'Instant'
-        elif seconds < 60:
-            return f'{round(seconds)} seconds'
-        elif seconds < 3600:
-            return f'{round(seconds / 60)} minutes'
-        elif seconds < 86400:
-            return f'{round(seconds / 3600)} hours'
-        elif seconds < 2592000:
-            return f'{round(seconds / 86400)} days'
-        elif seconds < 31536000:
-            return f'{round(seconds / 2592000)} months'
-        elif seconds < 3153600000:
-            return f'{round(seconds / 31536000)} years'
-        else:
-            return f'{round(seconds / 3153600000)} centuries'
     
     def _analyze_characters(self, password):
         """Analyze character composition"""
@@ -417,10 +395,6 @@ class PasswordAnalyzer:
         
         return recommendations
     
-    def _calculate_password_hash(self, password):
-        """Calculate SHA-256 hash of password"""
-        return hashlib.sha256(password.encode('utf-8')).hexdigest()
-    
     def generate_secure_password(self, length=16, use_uppercase=True, use_lowercase=True, 
                            use_digits=True, use_special=True):
         """Generate cryptographically secure password"""
@@ -445,75 +419,59 @@ class PasswordAnalyzer:
 # Initialize analyzer
 analyzer = PasswordAnalyzer()
 
+
 @app.route('/api/analyze-password', methods=['POST'])
+@api_error_handler
 def api_analyze_password():
     """API endpoint for password analysis"""
-    try:
-        data = request.get_json()
-        password = data.get('password', '')
-        
-        if not password:
-            return jsonify({'error': 'Password is required'}), 400
-        
-        # Perform analysis
-        results = analyzer.analyze_password(password)
-        
-        return jsonify(results)
-        
-    except Exception as e:
-        logger.error(f"API error: {str(e)}")
-        return jsonify({'error': str(e)}), 500
+    data = request.get_json()
+    password = data.get('password', '')
+
+    if not password:
+        return jsonify({'error': 'Password is required'}), 400
+
+    results = analyzer.analyze_password(password)
+    return jsonify(results)
+
 
 @app.route('/api/generate-password', methods=['POST'])
+@api_error_handler
 def api_generate_password():
     """API endpoint for password generation"""
-    try:
-        data = request.get_json()
-        length = data.get('length', 16)
-        use_uppercase = data.get('useUppercase', True)
-        use_lowercase = data.get('useLowercase', True)
-        use_digits = data.get('useDigits', True)
-        use_special = data.get('useSpecial', True)
-        
-        # Validate parameters
-        if not 8 <= length <= 128:
-            return jsonify({'error': 'Password length must be between 8 and 128'}), 400
-        
-        # Generate password
-        password = analyzer.generate_secure_password(
-            length, use_uppercase, use_lowercase, use_digits, use_special
-        )
-        
-        return jsonify({
-            'password': password,
-            'entropy': analyzer._calculate_shannon_entropy(password),
-            'strength': analyzer._determine_strength(analyzer._calculate_shannon_entropy(password))
-        })
-        
-    except Exception as e:
-        logger.error(f"Generation error: {str(e)}")
-        return jsonify({'error': str(e)}), 500
+    data = request.get_json()
+    length = data.get('length', 16)
+    use_uppercase = data.get('useUppercase', True)
+    use_lowercase = data.get('useLowercase', True)
+    use_digits = data.get('useDigits', True)
+    use_special = data.get('useSpecial', True)
 
-@app.route('/api/status')
-def api_status():
-    """Check analyzer status"""
+    if not 8 <= length <= 128:
+        return jsonify({'error': 'Password length must be between 8 and 128'}), 400
+
+    password = analyzer.generate_secure_password(
+        length, use_uppercase, use_lowercase, use_digits, use_special
+    )
+
     return jsonify({
-        'analyzer': 'Password Strength Analyzer',
-        'version': '1.0.0',
-        'commonPasswords': len(analyzer.common_passwords),
-        'dictionaryWords': len(analyzer.dictionary_words),
-        'timestamp': datetime.now().isoformat()
+        'password': password,
+        'entropy': analyzer._calculate_shannon_entropy(password),
+        'strength': analyzer._determine_strength(analyzer._calculate_shannon_entropy(password))
     })
 
-@app.route('/')
-def index():
-    """Serve password analyzer interface"""
-    with open('password-analyzer.html', 'r') as f:
-        return f.read()
+
+register_index_route(app, 'password-analyzer.html')
+register_status_route(
+    app,
+    tool_name='Password Strength Analyzer',
+    extra_fields=lambda: {
+        'commonPasswords': len(analyzer.common_passwords),
+        'dictionaryWords': len(analyzer.dictionary_words),
+    },
+)
 
 if __name__ == '__main__':
-    print("🔐 Password Strength Analyzer Starting...")
-    print(f"📊 Common passwords loaded: {len(analyzer.common_passwords)}")
-    print(f"📚 Dictionary words loaded: {len(analyzer.dictionary_words)}")
+    print("Password Strength Analyzer Starting...")
+    print(f"Common passwords loaded: {len(analyzer.common_passwords)}")
+    print(f"Dictionary words loaded: {len(analyzer.dictionary_words)}")
     
     app.run(host='0.0.0.0', port=5002, debug=True)

@@ -8,48 +8,34 @@ import subprocess
 import json
 import re
 import time
-from flask import Flask, request, jsonify, render_template_string
-from flask_cors import CORS
+from flask import request, jsonify, render_template_string
 import xml.etree.ElementTree as ET
 from datetime import datetime
-import logging
-import os
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+from shared import (
+    create_app,
+    api_error_handler,
+    find_system_tool,
+    validate_hostname,
+    register_index_route,
+    register_status_route,
+)
 
-app = Flask(__name__)
-CORS(app)
+app, logger = create_app(__name__)
+
+NMAP_WINDOWS_PATHS = [
+    r"C:\Program Files (x86)\Nmap\nmap.exe",
+    r"C:\Program Files\Nmap\nmap.exe",
+]
+
 
 class NetworkScanner:
     """Real network scanner using Nmap"""
     
     def __init__(self):
-        self.nmap_path = self._find_nmap()
+        self.nmap_path = find_system_tool("nmap", NMAP_WINDOWS_PATHS)
         if not self.nmap_path:
             logger.warning("Nmap not found. Install nmap for full functionality.")
-    
-    def _find_nmap(self):
-        """Find Nmap executable on the system"""
-        try:
-            result = subprocess.run(['which', 'nmap'], capture_output=True, text=True)
-            if result.returncode == 0:
-                return result.stdout.strip()
-        except:
-            pass
-        
-        # Try common Windows paths
-        common_paths = [
-            r"C:\Program Files (x86)\Nmap\nmap.exe",
-            r"C:\Program Files\Nmap\nmap.exe"
-        ]
-        
-        for path in common_paths:
-            if os.path.exists(path):
-                return path
-        
-        return None
     
     def scan_target(self, target, scan_type='basic', port_range='common', custom_ports=None):
         """Perform real network scan using Nmap"""
@@ -245,54 +231,49 @@ class NetworkScanner:
 # Initialize scanner
 scanner = NetworkScanner()
 
+
 @app.route('/api/scan', methods=['POST'])
+@api_error_handler
 def api_scan():
     """API endpoint for network scanning"""
-    try:
-        data = request.get_json()
-        
-        target = data.get('target')
-        scan_type = data.get('scanType', 'basic')
-        port_range = data.get('portRange', 'common')
-        custom_ports = data.get('customPorts')
-        
-        if not target:
-            return jsonify({'error': 'Target is required'}), 400
-        
-        # Validate target format
-        if not re.match(r'^[a-zA-Z0-9\.-]+$', target):
-            return jsonify({'error': 'Invalid target format'}), 400
-        
-        # Perform scan
-        results = scanner.scan_target(target, scan_type, port_range, custom_ports)
-        
-        return jsonify(results)
-        
-    except Exception as e:
-        logger.error(f"API error: {str(e)}")
-        return jsonify({'error': str(e)}), 500
+    data = request.get_json()
+
+    target = data.get('target')
+    scan_type = data.get('scanType', 'basic')
+    port_range = data.get('portRange', 'common')
+    custom_ports = data.get('customPorts')
+
+    if not target:
+        return jsonify({'error': 'Target is required'}), 400
+
+    if not validate_hostname(target):
+        return jsonify({'error': 'Invalid target format'}), 400
+
+    results = scanner.scan_target(target, scan_type, port_range, custom_ports)
+    return jsonify(results)
+
 
 @app.route('/api/status')
+@api_error_handler
 def api_status():
     """Check scanner status"""
     return jsonify({
+        'scanner': 'Network Vulnerability Scanner',
+        'version': '1.0.0',
         'nmap_available': scanner.nmap_path is not None,
         'nmap_path': scanner.nmap_path,
         'timestamp': datetime.now().isoformat()
     })
 
-@app.route('/')
-def index():
-    """Serve the scanner interface"""
-    with open('network-scanner.html', 'r') as f:
-        return f.read()
+
+register_index_route(app, 'network-scanner.html')
 
 if __name__ == '__main__':
-    print("🔍 Network Vulnerability Scanner Starting...")
-    print(f"📍 Nmap available: {scanner.nmap_path is not None}")
+    print("Network Vulnerability Scanner Starting...")
+    print(f"Nmap available: {scanner.nmap_path is not None}")
     if scanner.nmap_path:
-        print(f"🛠️  Nmap path: {scanner.nmap_path}")
+        print(f"Nmap path: {scanner.nmap_path}")
     else:
-        print("⚠️  Install Nmap for full functionality")
+        print("Install Nmap for full functionality")
     
     app.run(host='0.0.0.0', port=5000, debug=True)
