@@ -16,7 +16,7 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
-CORS(app)
+CORS(app, origins=os.environ.get('ALLOWED_ORIGINS', 'http://localhost').split(','))
 
 class FileIntegrityMonitor:
     def __init__(self):
@@ -80,10 +80,16 @@ def api_monitor_integrity():
         if not files:
             return jsonify({'error': 'No files provided'}), 400
         
-        # Save files temporarily
+        if algorithm not in ('sha256', 'sha512', 'md5', 'sha1'):
+            return jsonify({'error': 'Unsupported hash algorithm'}), 400
+        
+        # Save files temporarily with sanitized filenames
         temp_files = []
         for file in files:
-            temp_path = f"/tmp/{file.filename}"
+            safe_name = os.path.basename(file.filename)
+            if not safe_name or safe_name.startswith('.'):
+                safe_name = 'uploaded_file'
+            temp_path = os.path.join('/tmp', safe_name)
             file.save(temp_path)
             temp_files.append(temp_path)
         
@@ -98,7 +104,7 @@ def api_monitor_integrity():
         
     except Exception as e:
         logger.error(f"API error: {str(e)}")
-        return jsonify({'error': str(e)}), 500
+        return jsonify({'error': 'Internal server error'}), 500
 
 @app.route('/')
 def index():
@@ -107,4 +113,4 @@ def index():
 
 if __name__ == '__main__':
     print("🔒 File Integrity Monitor Starting...")
-    app.run(host='0.0.0.0', port=5004, debug=True)
+    app.run(host='0.0.0.0', port=5004, debug=os.environ.get('FLASK_DEBUG', 'false').lower() == 'true')

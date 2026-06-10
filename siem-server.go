@@ -6,6 +6,8 @@ import (
 	"log"
 	"math/rand"
 	"net/http"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/gorilla/mux"
@@ -50,8 +52,23 @@ type SIEMServer struct {
 
 var upgrader = websocket.Upgrader{
 	CheckOrigin: func(r *http.Request) bool {
-		return true // Allow connections from any origin
+		origin := r.Header.Get("Origin")
+		allowed := getAllowedOrigins()
+		for _, a := range allowed {
+			if a == origin {
+				return true
+			}
+		}
+		return false
 	},
+}
+
+func getAllowedOrigins() []string {
+	env := os.Getenv("ALLOWED_ORIGINS")
+	if env == "" {
+		return []string{"http://localhost"}
+	}
+	return strings.Split(env, ",")
 }
 
 func NewSIEMServer() *SIEMServer {
@@ -134,7 +151,6 @@ func (s *SIEMServer) getMetrics() Metrics {
 // HTTP Handlers
 func (s *SIEMServer) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Access-Control-Allow-Origin", "*")
 
 	metrics := s.getMetrics()
 	json.NewEncoder(w).Encode(metrics)
@@ -142,7 +158,6 @@ func (s *SIEMServer) handleMetrics(w http.ResponseWriter, r *http.Request) {
 
 func (s *SIEMServer) handleEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Access-Control-Allow-Origin", "*")
 
 	// Return last 50 events
 	start := len(s.events) - 50
@@ -156,7 +171,6 @@ func (s *SIEMServer) handleEvents(w http.ResponseWriter, r *http.Request) {
 
 func (s *SIEMServer) handleAlerts(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Access-Control-Allow-Origin", "*")
 
 	// Return active alerts
 	activeAlerts := make([]Alert, 0)
@@ -252,9 +266,9 @@ func main() {
 
 	// CORS middleware
 	c := cors.New(cors.Options{
-		AllowedOrigins:   []string{"*"},
+		AllowedOrigins:   getAllowedOrigins(),
 		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
-		AllowedHeaders:   []string{"*"},
+		AllowedHeaders:   []string{"Content-Type", "Authorization"},
 		AllowCredentials: true,
 	})
 

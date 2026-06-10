@@ -10,6 +10,7 @@ import secrets
 import string
 import re
 import json
+import os
 from datetime import datetime
 from flask import Flask, request, jsonify
 from flask_cors import CORS
@@ -20,7 +21,7 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
-CORS(app)
+CORS(app, origins=os.environ.get('ALLOWED_ORIGINS', 'http://localhost').split(','))
 
 class PasswordAnalyzer:
     """Real password analyzer with entropy calculations and crack time estimation"""
@@ -462,7 +463,7 @@ def api_analyze_password():
         
     except Exception as e:
         logger.error(f"API error: {str(e)}")
-        return jsonify({'error': str(e)}), 500
+        return jsonify({'error': 'Internal server error'}), 500
 
 @app.route('/api/generate-password', methods=['POST'])
 def api_generate_password():
@@ -490,9 +491,11 @@ def api_generate_password():
             'strength': analyzer._determine_strength(analyzer._calculate_shannon_entropy(password))
         })
         
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
     except Exception as e:
         logger.error(f"Generation error: {str(e)}")
-        return jsonify({'error': str(e)}), 500
+        return jsonify({'error': 'Internal server error'}), 500
 
 @app.route('/api/status')
 def api_status():
@@ -516,4 +519,4 @@ if __name__ == '__main__':
     print(f"📊 Common passwords loaded: {len(analyzer.common_passwords)}")
     print(f"📚 Dictionary words loaded: {len(analyzer.dictionary_words)}")
     
-    app.run(host='0.0.0.0', port=5002, debug=True)
+    app.run(host='0.0.0.0', port=5002, debug=os.environ.get('FLASK_DEBUG', 'false').lower() == 'true')
