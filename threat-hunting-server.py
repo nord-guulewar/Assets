@@ -7,6 +7,7 @@ AI-powered threat detection and anomaly analysis
 from flask import Flask, jsonify, request, Response
 from flask_cors import CORS
 import json
+import os
 import time
 import random
 import threading
@@ -17,7 +18,7 @@ from sklearn.ensemble import IsolationForest
 import pandas as pd
 
 app = Flask(__name__)
-CORS(app)
+CORS(app, origins=os.environ.get('ALLOWED_ORIGINS', 'http://localhost').split(','))
 
 class ThreatHuntingEngine:
     def __init__(self):
@@ -265,7 +266,7 @@ def hunt():
         return jsonify(results)
 
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Internal server error"}), 500
 
 @app.route('/api/threat-intelligence', methods=['GET'])
 def threat_intelligence():
@@ -274,7 +275,7 @@ def threat_intelligence():
         intel = engine.get_threat_intelligence()
         return jsonify({"intelligence": intel})
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Internal server error"}), 500
 
 @app.route('/api/hunt/status', methods=['GET'])
 def hunt_status():
@@ -318,7 +319,7 @@ def ml_predict():
         })
 
     except Exception as e:
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": "Internal server error"}), 500
 
 if __name__ == '__main__':
     print("Threat Hunting Engine API Server")
@@ -332,4 +333,4 @@ if __name__ == '__main__':
     print("  POST /api/ml/predict        - ML anomaly prediction")
     print("")
 
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    app.run(host='0.0.0.0', port=5000, debug=os.environ.get('FLASK_DEBUG', 'false').lower() == 'true')

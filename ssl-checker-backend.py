@@ -9,6 +9,7 @@ import socket
 import subprocess
 import json
 import re
+import os
 from datetime import datetime, timedelta
 from flask import Flask, request, jsonify
 from flask_cors import CORS
@@ -22,7 +23,7 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
-CORS(app)
+CORS(app, origins=os.environ.get('ALLOWED_ORIGINS', 'http://localhost').split(','))
 
 class SSLChecker:
     """Real SSL/TLS certificate checker with OpenSSL integration"""
@@ -572,7 +573,7 @@ def api_check_ssl():
         
     except Exception as e:
         logger.error(f"API error: {str(e)}")
-        return jsonify({'error': str(e)}), 500
+        return jsonify({'error': 'Internal server error'}), 500
 
 @app.route('/api/status')
 def api_status():
@@ -581,7 +582,6 @@ def api_status():
         'checker': 'SSL/TLS Certificate Checker',
         'version': '1.0.0',
         'openssl_available': checker.openssl_path is not None,
-        'openssl_path': checker.openssl_path,
         'timestamp': datetime.now().isoformat()
     })
 
@@ -599,4 +599,4 @@ if __name__ == '__main__':
     else:
         print("⚠️  Install OpenSSL for full functionality")
     
-    app.run(host='0.0.0.0', port=5003, debug=True)
+    app.run(host='0.0.0.0', port=5003, debug=os.environ.get('FLASK_DEBUG', 'false').lower() == 'true')

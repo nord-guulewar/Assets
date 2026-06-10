@@ -20,7 +20,7 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
-CORS(app)
+CORS(app, origins=os.environ.get('ALLOWED_ORIGINS', 'http://localhost').split(','))
 
 class NetworkScanner:
     """Real network scanner using Nmap"""
@@ -76,6 +76,8 @@ class NetworkScanner:
         elif port_range == 'all':
             cmd.extend(['-p', '1-65535'])
         elif port_range == 'custom' and custom_ports:
+            if not re.match(r'^[0-9,\-]+$', custom_ports):
+                raise ValueError('Invalid port range format')
             cmd.extend(['-p', custom_ports])
         
         # Add output format
@@ -263,21 +265,26 @@ def api_scan():
         if not re.match(r'^[a-zA-Z0-9\.-]+$', target):
             return jsonify({'error': 'Invalid target format'}), 400
         
+        # Validate scan_type against allowed values
+        if scan_type not in ('basic', 'comprehensive', 'vulnerability', 'stealth'):
+            return jsonify({'error': 'Invalid scan type'}), 400
+        
         # Perform scan
         results = scanner.scan_target(target, scan_type, port_range, custom_ports)
         
         return jsonify(results)
         
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
     except Exception as e:
         logger.error(f"API error: {str(e)}")
-        return jsonify({'error': str(e)}), 500
+        return jsonify({'error': 'Internal server error'}), 500
 
 @app.route('/api/status')
 def api_status():
     """Check scanner status"""
     return jsonify({
         'nmap_available': scanner.nmap_path is not None,
-        'nmap_path': scanner.nmap_path,
         'timestamp': datetime.now().isoformat()
     })
 
@@ -295,4 +302,4 @@ if __name__ == '__main__':
     else:
         print("⚠️  Install Nmap for full functionality")
     
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    app.run(host='0.0.0.0', port=5000, debug=os.environ.get('FLASK_DEBUG', 'false').lower() == 'true')

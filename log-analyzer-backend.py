@@ -21,7 +21,7 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
-CORS(app)
+CORS(app, origins=os.environ.get('ALLOWED_ORIGINS', 'http://localhost').split(','))
 
 class LogAnalyzer:
     """Real log analyzer with file processing and regex pattern matching"""
@@ -256,7 +256,17 @@ class LogAnalyzer:
         # Get patterns for the log type
         patterns = self.patterns.get(log_type, self.patterns['system'])
         
-        # Add custom pattern if provided
+        # Add custom pattern if provided (with safety limits)
+        if custom_pattern:
+            if len(custom_pattern) > 500:
+                logger.warning('Custom regex pattern too long, skipping')
+                custom_pattern = None
+            else:
+                try:
+                    re.compile(custom_pattern)
+                except re.error:
+                    logger.warning('Invalid custom regex pattern')
+                    custom_pattern = None
         if custom_pattern:
             try:
                 patterns.append({
@@ -493,7 +503,7 @@ def api_analyze_log():
         
     except Exception as e:
         logger.error(f"API error: {str(e)}")
-        return jsonify({'error': str(e)}), 500
+        return jsonify({'error': 'Internal server error'}), 500
 
 @app.route('/api/status')
 def api_status():
@@ -517,4 +527,4 @@ if __name__ == '__main__':
     print(f"🔍 Patterns loaded: {len(analyzer.patterns)} log types")
     print(f"🛡️  Security patterns: {len(analyzer.security_patterns)}")
     
-    app.run(host='0.0.0.0', port=5001, debug=True)
+    app.run(host='0.0.0.0', port=5001, debug=os.environ.get('FLASK_DEBUG', 'false').lower() == 'true')
