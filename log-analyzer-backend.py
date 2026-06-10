@@ -509,8 +509,15 @@ def api_status():
 @app.route('/')
 def index():
     """Serve the log analyzer interface"""
-    with open('log-analyzer.html', 'r') as f:
-        return f.read()
+    try:
+        with open('log-analyzer.html', 'r') as f:
+            return f.read()
+    except FileNotFoundError:
+        logger.error("log-analyzer.html not found")
+        return jsonify({'error': 'Log analyzer interface file not found'}), 500
+    except IOError as e:
+        logger.error(f"Error reading log-analyzer.html: {e}")
+        return jsonify({'error': 'Failed to load log analyzer interface'}), 500
 
 if __name__ == '__main__':
     print("📊 Log Analysis Tool Starting...")

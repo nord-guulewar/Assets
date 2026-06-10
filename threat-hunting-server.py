@@ -11,10 +11,14 @@ import time
 import random
 import threading
 import uuid
+import logging
 from datetime import datetime, timedelta
 import numpy as np
 from sklearn.ensemble import IsolationForest
 import pandas as pd
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
 CORS(app)
@@ -258,13 +262,25 @@ def hunt():
         query = data['query']
         time_range = data.get('time_range', '24h')
         severity_filter = data.get('severity_filter', 'all')
-        confidence_threshold = float(data.get('confidence_threshold', 0.7))
+
+        try:
+            confidence_threshold = float(data.get('confidence_threshold', 0.7))
+        except (ValueError, TypeError):
+            return jsonify({"error": "confidence_threshold must be a valid number"}), 400
+
+        if not 0.0 <= confidence_threshold <= 1.0:
+            return jsonify({"error": "confidence_threshold must be between 0.0 and 1.0"}), 400
+
+        valid_time_ranges = {'1h', '24h', '7d', '30d'}
+        if time_range not in valid_time_ranges:
+            return jsonify({"error": f"Invalid time_range. Must be one of: {sorted(valid_time_ranges)}"}), 400
 
         results = engine.analyze_query(query, time_range, severity_filter, confidence_threshold)
 
         return jsonify(results)
 
     except Exception as e:
+        logger.error(f"Hunt API error: {e}")
         return jsonify({"error": str(e)}), 500
 
 @app.route('/api/threat-intelligence', methods=['GET'])
@@ -274,6 +290,7 @@ def threat_intelligence():
         intel = engine.get_threat_intelligence()
         return jsonify({"intelligence": intel})
     except Exception as e:
+        logger.error(f"Threat intelligence API error: {e}")
         return jsonify({"error": str(e)}), 500
 
 @app.route('/api/hunt/status', methods=['GET'])
@@ -307,7 +324,19 @@ def ml_predict():
         if not data or 'features' not in data:
             return jsonify({"error": "Features parameter required"}), 400
 
-        features = np.array(data['features']).reshape(1, -1)
+        raw_features = data['features']
+        if not isinstance(raw_features, list):
+            return jsonify({"error": "Features must be a list of numeric values"}), 400
+
+        try:
+            features = np.array(raw_features, dtype=float).reshape(1, -1)
+        except (ValueError, TypeError) as e:
+            return jsonify({"error": f"Invalid feature data: {e}. Expected a list of numbers."}), 400
+
+        expected_features = 6
+        if features.shape[1] != expected_features:
+            return jsonify({"error": f"Expected {expected_features} features, got {features.shape[1]}"}), 400
+
         prediction = engine.anomaly_detector.predict(features)
         score = engine.anomaly_detector.score_samples(features)[0]
 
@@ -318,6 +347,7 @@ def ml_predict():
         })
 
     except Exception as e:
+        logger.error(f"ML predict API error: {e}")
         return jsonify({"error": str(e)}), 500
 
 if __name__ == '__main__':

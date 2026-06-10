@@ -38,8 +38,8 @@ class SSLChecker:
             result = subprocess.run(['which', 'openssl'], capture_output=True, text=True)
             if result.returncode == 0:
                 return result.stdout.strip()
-        except:
-            pass
+        except (OSError, subprocess.SubprocessError) as e:
+            logger.debug(f"Could not locate openssl via 'which': {e}")
         
         # Try common Windows paths
         common_paths = [
@@ -59,7 +59,8 @@ class SSLChecker:
         try:
             import os
             return os.path.exists(path)
-        except:
+        except OSError as e:
+            logger.debug(f"Error checking path {path}: {e}")
             return False
     
     def check_ssl_certificate(self, domain, port=443):
@@ -73,8 +74,12 @@ class SSLChecker:
                 return self._check_with_python_ssl(domain, port)
                 
         except Exception as e:
-            logger.error(f"SSL check error: {str(e)}")
-            return self._get_demo_results(domain, port)
+            logger.error(f"SSL check error for {domain}:{port}: {e}")
+            return {
+                **self._get_demo_results(domain, port),
+                'warning': f'SSL check failed: {e}. Showing demo results.',
+                'is_demo': True
+            }
     
     def _check_with_openssl(self, domain, port):
         """Check certificate using OpenSSL command line"""
@@ -132,10 +137,14 @@ class SSLChecker:
             }
             
         except subprocess.TimeoutExpired:
-            logger.error("OpenSSL check timed out")
-            return self._get_demo_results(domain, port)
+            logger.error("OpenSSL check timed out for %s:%s", domain, port)
+            return {
+                **self._get_demo_results(domain, port),
+                'warning': 'OpenSSL connection timed out. Showing demo results.',
+                'is_demo': True
+            }
         except Exception as e:
-            logger.error(f"OpenSSL check error: {str(e)}")
+            logger.warning(f"OpenSSL check failed for {domain}:{port}: {e}. Falling back to Python SSL.")
             return self._check_with_python_ssl(domain, port)
     
     def _check_with_python_ssl(self, domain, port):
@@ -181,9 +190,27 @@ class SSLChecker:
                         'rawData': str(cert)
                     }
                     
+        except socket.timeout:
+            logger.error("Python SSL connection timed out for %s:%s", domain, port)
+            return {
+                **self._get_demo_results(domain, port),
+                'warning': 'SSL connection timed out. Showing demo results.',
+                'is_demo': True
+            }
+        except (ssl.SSLError, socket.error) as e:
+            logger.error(f"SSL/socket error checking {domain}:{port}: {e}")
+            return {
+                **self._get_demo_results(domain, port),
+                'warning': f'SSL connection failed: {e}. Showing demo results.',
+                'is_demo': True
+            }
         except Exception as e:
-            logger.error(f"Python SSL check error: {str(e)}")
-            return self._get_demo_results(domain, port)
+            logger.error(f"Unexpected error in Python SSL check for {domain}:{port}: {e}")
+            return {
+                **self._get_demo_results(domain, port),
+                'warning': f'Unexpected SSL check error: {e}. Showing demo results.',
+                'is_demo': True
+            }
     
     def _parse_openssl_output(self, output):
         """Parse OpenSSL s_client output"""
@@ -259,11 +286,12 @@ class SSLChecker:
         try:
             # OpenSSL date format: "May 12 21:40:00 2026 GMT"
             return datetime.strptime(date_str, '%b %d %H:%M:%S %Y %Z').isoformat()
-        except:
+        except ValueError:
             try:
                 # Try alternative formats
                 return datetime.strptime(date_str, '%b %d %H:%M:%S %Y').isoformat()
-            except:
+            except ValueError:
+                logger.warning(f"Could not parse OpenSSL date: {date_str}")
                 return date_str
     
     def _parse_python_cert(self, cert):
@@ -307,10 +335,11 @@ class SSLChecker:
         try:
             # Python SSL date format: "May 12 21:40:00 2026 GMT"
             return datetime.strptime(date_str, '%b %d %H:%M:%S %Y %Z').isoformat()
-        except:
+        except ValueError:
             try:
                 return datetime.strptime(date_str, '%b %d %H:%M:%S %Y').isoformat()
-            except:
+            except ValueError:
+                logger.warning(f"Could not parse SSL date: {date_str}")
                 return date_str
     
     def _calculate_days_remaining(self, cert_details):
@@ -325,7 +354,8 @@ class SSLChecker:
             now = datetime.now(expiry_date.tzinfo)
             delta = expiry_date - now
             return delta.days
-        except:
+        except (ValueError, TypeError) as e:
+            logger.warning(f"Could not calculate days remaining from '{valid_to}': {e}")
             return 0
     
     def _determine_status(self, days_remaining, cert_details):
@@ -510,7 +540,8 @@ class SSLChecker:
             # Format as colon-separated
             formatted = ':'.join([fingerprint[i:i+2] for i in range(0, len(fingerprint), 2)])
             return formatted.upper()
-        except:
+        except (ValueError, UnicodeEncodeError) as e:
+            logger.warning(f"Failed to calculate certificate fingerprint: {e}")
             return 'N/A'
     
     def _get_demo_results(self, domain, port):
@@ -588,8 +619,15 @@ def api_status():
 @app.route('/')
 def index():
     """Serve SSL checker interface"""
-    with open('ssl-checker.html', 'r') as f:
-        return f.read()
+    try:
+        with open('ssl-checker.html', 'r') as f:
+            return f.read()
+    except FileNotFoundError:
+        logger.error("ssl-checker.html not found")
+        return jsonify({'error': 'SSL checker interface file not found'}), 500
+    except IOError as e:
+        logger.error(f"Error reading ssl-checker.html: {e}")
+        return jsonify({'error': 'Failed to load SSL checker interface'}), 500
 
 if __name__ == '__main__':
     print("🔒 SSL/TLS Certificate Checker Starting...")

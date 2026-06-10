@@ -508,8 +508,15 @@ def api_status():
 @app.route('/')
 def index():
     """Serve password analyzer interface"""
-    with open('password-analyzer.html', 'r') as f:
-        return f.read()
+    try:
+        with open('password-analyzer.html', 'r') as f:
+            return f.read()
+    except FileNotFoundError:
+        logger.error("password-analyzer.html not found")
+        return jsonify({'error': 'Password analyzer interface file not found'}), 500
+    except IOError as e:
+        logger.error(f"Error reading password-analyzer.html: {e}")
+        return jsonify({'error': 'Failed to load password analyzer interface'}), 500
 
 if __name__ == '__main__':
     print("🔐 Password Strength Analyzer Starting...")
