@@ -10,57 +10,36 @@ import subprocess
 import json
 import re
 from datetime import datetime, timedelta
-from flask import Flask, request, jsonify
-from flask_cors import CORS
-import logging
+from flask import request, jsonify
 import hashlib
 import OpenSSL
 from OpenSSL import crypto
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+from shared import (
+    create_app,
+    api_error_handler,
+    find_system_tool,
+    validate_hostname,
+    register_index_route,
+    register_status_route,
+)
 
-app = Flask(__name__)
-CORS(app)
+app, logger = create_app(__name__)
+
+OPENSSL_WINDOWS_PATHS = [
+    r"C:\Program Files\OpenSSL-Win64\bin\openssl.exe",
+    r"C:\OpenSSL-Win64\bin\openssl.exe",
+    r"C:\Program Files\Git\usr\bin\openssl.exe",
+]
+
 
 class SSLChecker:
     """Real SSL/TLS certificate checker with OpenSSL integration"""
     
     def __init__(self):
-        self.openssl_path = self._find_openssl()
+        self.openssl_path = find_system_tool("openssl", OPENSSL_WINDOWS_PATHS)
         if not self.openssl_path:
             logger.warning("OpenSSL not found. Using Python SSL module as fallback.")
-    
-    def _find_openssl(self):
-        """Find OpenSSL executable on the system"""
-        try:
-            result = subprocess.run(['which', 'openssl'], capture_output=True, text=True)
-            if result.returncode == 0:
-                return result.stdout.strip()
-        except:
-            pass
-        
-        # Try common Windows paths
-        common_paths = [
-            r"C:\Program Files\OpenSSL-Win64\bin\openssl.exe",
-            r"C:\OpenSSL-Win64\bin\openssl.exe",
-            r"C:\Program Files\Git\usr\bin\openssl.exe"
-        ]
-        
-        for path in common_paths:
-            if self._file_exists(path):
-                return path
-        
-        return None
-    
-    def _file_exists(self, path):
-        """Check if file exists"""
-        try:
-            import os
-            return os.path.exists(path)
-        except:
-            return False
     
     def check_ssl_certificate(self, domain, port=443):
         """Check SSL/TLS certificate for domain"""
@@ -259,11 +238,11 @@ class SSLChecker:
         try:
             # OpenSSL date format: "May 12 21:40:00 2026 GMT"
             return datetime.strptime(date_str, '%b %d %H:%M:%S %Y %Z').isoformat()
-        except:
+        except Exception:
             try:
                 # Try alternative formats
                 return datetime.strptime(date_str, '%b %d %H:%M:%S %Y').isoformat()
-            except:
+            except Exception:
                 return date_str
     
     def _parse_python_cert(self, cert):
@@ -307,10 +286,10 @@ class SSLChecker:
         try:
             # Python SSL date format: "May 12 21:40:00 2026 GMT"
             return datetime.strptime(date_str, '%b %d %H:%M:%S %Y %Z').isoformat()
-        except:
+        except Exception:
             try:
                 return datetime.strptime(date_str, '%b %d %H:%M:%S %Y').isoformat()
-            except:
+            except Exception:
                 return date_str
     
     def _calculate_days_remaining(self, cert_details):
@@ -325,7 +304,7 @@ class SSLChecker:
             now = datetime.now(expiry_date.tzinfo)
             delta = expiry_date - now
             return delta.days
-        except:
+        except Exception:
             return 0
     
     def _determine_status(self, days_remaining, cert_details):
@@ -510,7 +489,7 @@ class SSLChecker:
             # Format as colon-separated
             formatted = ':'.join([fingerprint[i:i+2] for i in range(0, len(fingerprint), 2)])
             return formatted.upper()
-        except:
+        except Exception:
             return 'N/A'
     
     def _get_demo_results(self, domain, port):
@@ -545,36 +524,31 @@ class SSLChecker:
 # Initialize checker
 checker = SSLChecker()
 
+
 @app.route('/api/check-ssl', methods=['POST'])
+@api_error_handler
 def api_check_ssl():
     """API endpoint for SSL certificate checking"""
-    try:
-        data = request.get_json()
-        
-        domain = data.get('domain', '')
-        port = data.get('port', 443)
-        
-        if not domain:
-            return jsonify({'error': 'Domain is required'}), 400
-        
-        # Validate domain format
-        if not re.match(r'^[a-zA-Z0-9\.-]+$', domain):
-            return jsonify({'error': 'Invalid domain format'}), 400
-        
-        # Validate port
-        if not 1 <= port <= 65535:
-            return jsonify({'error': 'Port must be between 1 and 65535'}), 400
-        
-        # Perform SSL check
-        results = checker.check_ssl_certificate(domain, port)
-        
-        return jsonify(results)
-        
-    except Exception as e:
-        logger.error(f"API error: {str(e)}")
-        return jsonify({'error': str(e)}), 500
+    data = request.get_json()
+
+    domain = data.get('domain', '')
+    port = data.get('port', 443)
+
+    if not domain:
+        return jsonify({'error': 'Domain is required'}), 400
+
+    if not validate_hostname(domain):
+        return jsonify({'error': 'Invalid domain format'}), 400
+
+    if not 1 <= port <= 65535:
+        return jsonify({'error': 'Port must be between 1 and 65535'}), 400
+
+    results = checker.check_ssl_certificate(domain, port)
+    return jsonify(results)
+
 
 @app.route('/api/status')
+@api_error_handler
 def api_status():
     """Check checker status"""
     return jsonify({
@@ -585,18 +559,15 @@ def api_status():
         'timestamp': datetime.now().isoformat()
     })
 
-@app.route('/')
-def index():
-    """Serve SSL checker interface"""
-    with open('ssl-checker.html', 'r') as f:
-        return f.read()
+
+register_index_route(app, 'ssl-checker.html')
 
 if __name__ == '__main__':
-    print("🔒 SSL/TLS Certificate Checker Starting...")
-    print(f"🔧 OpenSSL available: {checker.openssl_path is not None}")
+    print("SSL/TLS Certificate Checker Starting...")
+    print(f"OpenSSL available: {checker.openssl_path is not None}")
     if checker.openssl_path:
-        print(f"📍 OpenSSL path: {checker.openssl_path}")
+        print(f"OpenSSL path: {checker.openssl_path}")
     else:
-        print("⚠️  Install OpenSSL for full functionality")
+        print("Install OpenSSL for full functionality")
     
     app.run(host='0.0.0.0', port=5003, debug=True)

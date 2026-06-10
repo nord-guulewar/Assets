@@ -4,8 +4,7 @@ Threat Hunting Engine API Server
 AI-powered threat detection and anomaly analysis
 """
 
-from flask import Flask, jsonify, request, Response
-from flask_cors import CORS
+from flask import jsonify, request, Response
 import json
 import time
 import random
@@ -16,8 +15,10 @@ import numpy as np
 from sklearn.ensemble import IsolationForest
 import pandas as pd
 
-app = Flask(__name__)
-CORS(app)
+from shared import create_app, api_error_handler
+
+app, logger = create_app(__name__)
+
 
 class ThreatHuntingEngine:
     def __init__(self):
@@ -247,36 +248,34 @@ class ThreatHuntingEngine:
 # Global engine instance
 engine = ThreatHuntingEngine()
 
+
 @app.route('/api/hunt', methods=['POST'])
+@api_error_handler
 def hunt():
     """Execute threat hunting query"""
-    try:
-        data = request.get_json()
-        if not data or 'query' not in data:
-            return jsonify({"error": "Query parameter required"}), 400
+    data = request.get_json()
+    if not data or 'query' not in data:
+        return jsonify({"error": "Query parameter required"}), 400
 
-        query = data['query']
-        time_range = data.get('time_range', '24h')
-        severity_filter = data.get('severity_filter', 'all')
-        confidence_threshold = float(data.get('confidence_threshold', 0.7))
+    query = data['query']
+    time_range = data.get('time_range', '24h')
+    severity_filter = data.get('severity_filter', 'all')
+    confidence_threshold = float(data.get('confidence_threshold', 0.7))
 
-        results = engine.analyze_query(query, time_range, severity_filter, confidence_threshold)
+    results = engine.analyze_query(query, time_range, severity_filter, confidence_threshold)
+    return jsonify(results)
 
-        return jsonify(results)
-
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
 
 @app.route('/api/threat-intelligence', methods=['GET'])
+@api_error_handler
 def threat_intelligence():
     """Get threat intelligence feed"""
-    try:
-        intel = engine.get_threat_intelligence()
-        return jsonify({"intelligence": intel})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    intel = engine.get_threat_intelligence()
+    return jsonify({"intelligence": intel})
+
 
 @app.route('/api/hunt/status', methods=['GET'])
+@api_error_handler
 def hunt_status():
     """Get hunting engine status"""
     return jsonify({
@@ -287,7 +286,9 @@ def hunt_status():
         "ml_model_accuracy": "96.2%"
     })
 
+
 @app.route('/api/system/metrics', methods=['GET'])
+@api_error_handler
 def system_metrics():
     """Get system performance metrics"""
     return jsonify({
@@ -299,26 +300,25 @@ def system_metrics():
         "queries_per_minute": random.randint(10, 50)
     })
 
+
 @app.route('/api/ml/predict', methods=['POST'])
+@api_error_handler
 def ml_predict():
     """ML prediction endpoint for anomaly detection"""
-    try:
-        data = request.get_json()
-        if not data or 'features' not in data:
-            return jsonify({"error": "Features parameter required"}), 400
+    data = request.get_json()
+    if not data or 'features' not in data:
+        return jsonify({"error": "Features parameter required"}), 400
 
-        features = np.array(data['features']).reshape(1, -1)
-        prediction = engine.anomaly_detector.predict(features)
-        score = engine.anomaly_detector.score_samples(features)[0]
+    features = np.array(data['features']).reshape(1, -1)
+    prediction = engine.anomaly_detector.predict(features)
+    score = engine.anomaly_detector.score_samples(features)[0]
 
-        return jsonify({
-            "prediction": "anomaly" if prediction[0] == -1 else "normal",
-            "confidence": float(score),
-            "anomaly_score": float(-score)  # Convert to positive anomaly score
-        })
+    return jsonify({
+        "prediction": "anomaly" if prediction[0] == -1 else "normal",
+        "confidence": float(score),
+        "anomaly_score": float(-score)  # Convert to positive anomaly score
+    })
 
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
 
 if __name__ == '__main__':
     print("Threat Hunting Engine API Server")

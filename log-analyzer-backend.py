@@ -6,22 +6,23 @@ A production-ready security tool that actually processes log files and detects s
 
 import re
 import json
-import hashlib
 import os
 from datetime import datetime
-from flask import Flask, request, jsonify
-from flask_cors import CORS
-import logging
+from flask import request, jsonify
 from collections import defaultdict, Counter
 import ipaddress
 import urllib.parse
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+from shared import (
+    create_app,
+    api_error_handler,
+    register_index_route,
+    register_status_route,
+)
+from shared.utils import calculate_sha256
 
-app = Flask(__name__)
-CORS(app)
+app, logger = create_app(__name__)
+
 
 class LogAnalyzer:
     """Real log analyzer with file processing and regex pattern matching"""
@@ -238,7 +239,7 @@ class LogAnalyzer:
                 'securityEvents': security_events,
                 'preview': preview,
                 'analysis': {
-                    'fileHash': self._calculate_file_hash(content),
+                    'fileHash': calculate_sha256(content),
                     'analysisTime': datetime.now().isoformat(),
                     'logType': log_type,
                     'focus': analysis_focus
@@ -459,62 +460,47 @@ class LogAnalyzer:
             metrics['uniqueUsers'] = len(unique_users)
         
         return metrics
-    
-    def _calculate_file_hash(self, content):
-        """Calculate SHA-256 hash of file content"""
-        return hashlib.sha256(content.encode('utf-8')).hexdigest()
 
 # Initialize analyzer
 analyzer = LogAnalyzer()
 
+
 @app.route('/api/analyze-log', methods=['POST'])
+@api_error_handler
 def api_analyze_log():
     """API endpoint for log analysis"""
-    try:
-        data = request.get_json()
-        
-        content = data.get('content', '')
-        filename = data.get('fileName', 'unknown')
-        log_type = data.get('logType', 'system')
-        analysis_focus = data.get('analysisFocus', 'comprehensive')
-        custom_pattern = data.get('customPattern')
-        
-        if not content.strip():
-            return jsonify({'error': 'Log content is required'}), 400
-        
-        # Validate content size (limit to 50MB)
-        if len(content.encode('utf-8')) > 50 * 1024 * 1024:
-            return jsonify({'error': 'File too large (max 50MB)'}), 400
-        
-        # Perform analysis
-        results = analyzer.analyze_log(content, filename, log_type, analysis_focus, custom_pattern)
-        
-        return jsonify(results)
-        
-    except Exception as e:
-        logger.error(f"API error: {str(e)}")
-        return jsonify({'error': str(e)}), 500
+    data = request.get_json()
 
-@app.route('/api/status')
-def api_status():
-    """Check analyzer status"""
-    return jsonify({
-        'analyzer': 'Log Analysis Tool',
-        'version': '1.0.0',
+    content = data.get('content', '')
+    filename = data.get('fileName', 'unknown')
+    log_type = data.get('logType', 'system')
+    analysis_focus = data.get('analysisFocus', 'comprehensive')
+    custom_pattern = data.get('customPattern')
+
+    if not content.strip():
+        return jsonify({'error': 'Log content is required'}), 400
+
+    # Validate content size (limit to 50MB)
+    if len(content.encode('utf-8')) > 50 * 1024 * 1024:
+        return jsonify({'error': 'File too large (max 50MB)'}), 400
+
+    results = analyzer.analyze_log(content, filename, log_type, analysis_focus, custom_pattern)
+    return jsonify(results)
+
+
+register_index_route(app, 'log-analyzer.html')
+register_status_route(
+    app,
+    tool_name='Log Analysis Tool',
+    extra_fields=lambda: {
         'patterns_loaded': len(analyzer.patterns),
         'security_patterns': len(analyzer.security_patterns),
-        'timestamp': datetime.now().isoformat()
-    })
-
-@app.route('/')
-def index():
-    """Serve the log analyzer interface"""
-    with open('log-analyzer.html', 'r') as f:
-        return f.read()
+    },
+)
 
 if __name__ == '__main__':
-    print("📊 Log Analysis Tool Starting...")
-    print(f"🔍 Patterns loaded: {len(analyzer.patterns)} log types")
-    print(f"🛡️  Security patterns: {len(analyzer.security_patterns)}")
+    print("Log Analysis Tool Starting...")
+    print(f"Patterns loaded: {len(analyzer.patterns)} log types")
+    print(f"Security patterns: {len(analyzer.security_patterns)}")
     
     app.run(host='0.0.0.0', port=5001, debug=True)
