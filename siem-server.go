@@ -137,7 +137,10 @@ func (s *SIEMServer) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 
 	metrics := s.getMetrics()
-	json.NewEncoder(w).Encode(metrics)
+	if err := json.NewEncoder(w).Encode(metrics); err != nil {
+		log.Printf("Error encoding metrics response: %v", err)
+		http.Error(w, `{"error":"internal server error"}`, http.StatusInternalServerError)
+	}
 }
 
 func (s *SIEMServer) handleEvents(w http.ResponseWriter, r *http.Request) {
@@ -151,7 +154,10 @@ func (s *SIEMServer) handleEvents(w http.ResponseWriter, r *http.Request) {
 	}
 
 	recentEvents := s.events[start:]
-	json.NewEncoder(w).Encode(recentEvents)
+	if err := json.NewEncoder(w).Encode(recentEvents); err != nil {
+		log.Printf("Error encoding events response: %v", err)
+		http.Error(w, `{"error":"internal server error"}`, http.StatusInternalServerError)
+	}
 }
 
 func (s *SIEMServer) handleAlerts(w http.ResponseWriter, r *http.Request) {
@@ -166,7 +172,10 @@ func (s *SIEMServer) handleAlerts(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	json.NewEncoder(w).Encode(activeAlerts)
+	if err := json.NewEncoder(w).Encode(activeAlerts); err != nil {
+		log.Printf("Error encoding alerts response: %v", err)
+		http.Error(w, `{"error":"internal server error"}`, http.StatusInternalServerError)
+	}
 }
 
 func (s *SIEMServer) handleWebSocket(w http.ResponseWriter, r *http.Request) {
@@ -182,10 +191,13 @@ func (s *SIEMServer) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 
 	// Send initial data
 	metrics := s.getMetrics()
-	conn.WriteJSON(map[string]interface{}{
+	if err := conn.WriteJSON(map[string]interface{}{
 		"type":    "metrics",
 		"data":    metrics,
-	})
+	}); err != nil {
+		log.Printf("Error sending initial metrics via WebSocket: %v", err)
+		return
+	}
 
 	// Keep connection alive and send periodic updates
 	ticker := time.NewTicker(5 * time.Second)
@@ -211,20 +223,29 @@ func (s *SIEMServer) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 
 			// Send updates to client
 			metrics := s.getMetrics()
-			conn.WriteJSON(map[string]interface{}{
+			if err := conn.WriteJSON(map[string]interface{}{
 				"type":    "metrics_update",
 				"data":    metrics,
-			})
+			}); err != nil {
+				log.Printf("WebSocket write error (metrics): %v", err)
+				return
+			}
 
-			conn.WriteJSON(map[string]interface{}{
+			if err := conn.WriteJSON(map[string]interface{}{
 				"type":    "new_event",
 				"data":    event,
-			})
+			}); err != nil {
+				log.Printf("WebSocket write error (event): %v", err)
+				return
+			}
 
-			conn.WriteJSON(map[string]interface{}{
+			if err := conn.WriteJSON(map[string]interface{}{
 				"type":    "new_alert",
 				"data":    alert,
-			})
+			}); err != nil {
+				log.Printf("WebSocket write error (alert): %v", err)
+				return
+			}
 		}
 	}
 }

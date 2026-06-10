@@ -36,8 +36,8 @@ class NetworkScanner:
             result = subprocess.run(['which', 'nmap'], capture_output=True, text=True)
             if result.returncode == 0:
                 return result.stdout.strip()
-        except:
-            pass
+        except (OSError, subprocess.SubprocessError) as e:
+            logger.debug(f"Could not locate nmap via 'which': {e}")
         
         # Try common Windows paths
         common_paths = [
@@ -55,6 +55,7 @@ class NetworkScanner:
         """Perform real network scan using Nmap"""
         
         if not self.nmap_path:
+            logger.warning("Nmap not available; returning demo results for target=%s", target)
             return self._get_demo_results(target)
         
         # Build Nmap command
@@ -99,18 +100,30 @@ class NetworkScanner:
             scan_time = time.time() - start_time
             
             if result.returncode != 0:
-                logger.error(f"Nmap failed: {result.stderr}")
-                return self._get_demo_results(target)
+                logger.error(f"Nmap exited with code {result.returncode}: {result.stderr}")
+                return {
+                    **self._get_demo_results(target),
+                    'warning': f'Nmap scan failed (exit code {result.returncode}). Showing demo results.',
+                    'is_demo': True
+                }
             
             # Parse XML output
             return self._parse_nmap_xml(result.stdout, scan_time)
             
         except subprocess.TimeoutExpired:
-            logger.error("Nmap scan timed out")
-            return self._get_demo_results(target)
+            logger.error("Nmap scan timed out after 300s for target=%s", target)
+            return {
+                **self._get_demo_results(target),
+                'warning': 'Nmap scan timed out after 300 seconds. Showing demo results.',
+                'is_demo': True
+            }
         except Exception as e:
-            logger.error(f"Scan error: {str(e)}")
-            return self._get_demo_results(target)
+            logger.error(f"Scan error for target={target}: {e}")
+            return {
+                **self._get_demo_results(target),
+                'warning': f'Scan encountered an error: {e}. Showing demo results.',
+                'is_demo': True
+            }
     
     def _parse_nmap_xml(self, xml_output, scan_time):
         """Parse Nmap XML output"""
@@ -181,9 +194,20 @@ class NetworkScanner:
                 'rawOutput': xml_output
             }
             
+        except ET.ParseError as e:
+            logger.error(f"Nmap XML parsing error: {e}")
+            return {
+                **self._get_demo_results('unknown'),
+                'warning': f'Failed to parse Nmap output: {e}. Showing demo results.',
+                'is_demo': True
+            }
         except Exception as e:
-            logger.error(f"XML parsing error: {str(e)}")
-            return self._get_demo_results('unknown')
+            logger.error(f"Unexpected error parsing Nmap results: {e}")
+            return {
+                **self._get_demo_results('unknown'),
+                'warning': f'Unexpected error processing scan results: {e}. Showing demo results.',
+                'is_demo': True
+            }
     
     def _assess_vulnerability_severity(self, script_id, output):
         """Assess vulnerability severity based on script ID and output"""
@@ -284,8 +308,15 @@ def api_status():
 @app.route('/')
 def index():
     """Serve the scanner interface"""
-    with open('network-scanner.html', 'r') as f:
-        return f.read()
+    try:
+        with open('network-scanner.html', 'r') as f:
+            return f.read()
+    except FileNotFoundError:
+        logger.error("network-scanner.html not found")
+        return jsonify({'error': 'Scanner interface file not found'}), 500
+    except IOError as e:
+        logger.error(f"Error reading network-scanner.html: {e}")
+        return jsonify({'error': 'Failed to load scanner interface'}), 500
 
 if __name__ == '__main__':
     print("🔍 Network Vulnerability Scanner Starting...")
