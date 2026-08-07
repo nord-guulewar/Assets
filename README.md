@@ -120,6 +120,28 @@ A collection of production-ready security tools with actual functionality, not d
   ```
 - `GET /api/status` - Check monitor status
 
+### 6. Email Sender Stub (Port 5005)
+**Backend:** `email-sender-backend.py`
+- Receives contact requests and sends email when SMTP is configured
+- Runs in stub mode otherwise, returning a safe response for demo use
+
+**API Endpoints:**
+- `POST /api/send-email` - Send a message
+  ```json
+  {
+    "name": "Jane Doe",
+    "fromEmail": "jane.doe@example.com",
+    "toEmail": "contact@example.com",
+    "subject": "Hello from the website",
+    "message": "I'd like to learn more about your services."
+  }
+  ```
+- `GET /api/status` - Check sender status
+
+**Notes:**
+- Configure SMTP via environment variables: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`
+- The stub returns a dry-run response when SMTP credentials are not provided
+
 ## 🚀 Deployment
 
 ### Prerequisites
@@ -147,6 +169,7 @@ docker-compose up -d
 - Password Analyzer: http://localhost:5002
 - SSL Checker: http://localhost:5003
 - File Integrity Monitor: http://localhost:5004
+- Email Sender Stub: http://localhost:5005
 
 ### Manual Deployment
 
@@ -255,6 +278,13 @@ Currently, all tools run without authentication for demonstration purposes. For 
 - `FLASK_DEBUG`: Set to `0` for production
 - Custom ports can be configured in `docker-compose.yml`
 
+> Note: The current root `docker-compose.yml` deploys the following tools:
+> - Network Scanner
+> - Log Analyzer
+> - Password Analyzer
+> - SSL Checker
+> - File Integrity Monitor
+>
 ### Tool-Specific Configuration
 
 Each tool has its own configuration options accessible through the web interface or API parameters.

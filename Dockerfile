@@ -21,11 +21,7 @@ COPY *.html .
 COPY *.py .
 
 # Expose ports for each tool
-EXPOSE 5000 5001 5002 5003 5004
-
-# Health check
-HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:5000/api/status || exit 1
+EXPOSE 5000 5001 5002 5003 5004 5005
 
 # Run all services
 CMD ["python", "scanner_backend.py"]

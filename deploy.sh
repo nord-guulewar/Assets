@@ -21,81 +21,6 @@ fi
 
 echo "✅ Docker and Docker Compose are installed"
 
-# Create necessary directories for volume mounts
-echo "📁 Creating backend directories..."
-mkdir -p soar-backend compliance-backend
-
-# Create placeholder files for .NET services
-echo "🔧 Setting up .NET backend placeholders..."
-cat > soar-backend/Program.cs << 'EOF'
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Hosting;
-
-var builder = WebApplication.CreateBuilder(args);
-var app = builder.Build();
-
-app.MapGet("/api/soar/status", () => new {
-    status = "running",
-    workflows = 12,
-    integrations = 8,
-    uptime = "99.5%"
-});
-
-app.MapGet("/api/soar/workflows", () => new[] {
-    new { id = "wf-001", name = "Phishing Response", status = "active" },
-    new { id = "wf-002", name = "Ransomware Response", status = "active" }
-});
-
-app.Run();
-EOF
-
-cat > soar-backend/soar-backend.csproj << 'EOF'
-<Project Sdk="Microsoft.NET.Sdk.Web">
-  <PropertyGroup>
-    <TargetFramework>net7.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-  </PropertyGroup>
-</Project>
-EOF
-
-cat > compliance-backend/Program.cs << 'EOF'
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Hosting;
-
-var builder = WebApplication.CreateBuilder(args);
-var app = builder.Build();
-
-app.MapGet("/api/compliance/status", () => new {
-    status = "running",
-    frameworks = 8,
-    assessments = 245,
-    compliance_score = 87.3
-});
-
-app.MapGet("/api/compliance/frameworks", () => new[] {
-    new { name = "SOC 2", score = 95, status = "compliant" },
-    new { name = "ISO 27001", score = 92, status = "compliant" },
-    new { name = "GDPR", score = 88, status = "compliant" }
-});
-
-app.Run();
-EOF
-
-cat > compliance-backend/compliance-backend.csproj << 'EOF'
-<Project Sdk="Microsoft.NET.Sdk.Web">
-  <PropertyGroup>
-    <TargetFramework>net7.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-  </PropertyGroup>
-</Project>
-EOF
-
 # Build and start all services
 echo "🏗️  Building and starting services..."
 docker-compose up --build -d
@@ -120,31 +45,31 @@ check_service() {
 }
 
 # Check each service
-check_service "siem" "http://localhost/api/siem/metrics" "SIEM Dashboard"
-check_service "threat" "http://localhost/api/threat/hunt/status" "Threat Hunting Engine"
-check_service "soar" "http://localhost/api/soar/status" "SOAR Platform"
-check_service "compliance" "http://localhost/api/compliance/status" "Compliance Suite"
-check_service "ztna" "http://localhost/api/ztna/status" "ZTNA Gateway"
+check_service "network-scanner" "http://localhost/api/scan" "Network Scanner"
+check_service "log-analyzer" "http://localhost/api/analyze-log" "Log Analyzer"
+check_service "password-analyzer" "http://localhost/api/analyze-password" "Password Analyzer"
+check_service "ssl-checker" "http://localhost/api/check-ssl" "SSL Checker"
+check_service "file-integrity-monitor" "http://localhost/api/monitor-integrity" "File Integrity Monitor"
 
 echo ""
 echo "🎉 Deployment Complete!"
 echo "=========================="
 echo ""
-echo "Your Advanced SecOps Tools are now running:"
+echo "Your advanced security tools are now running:"
 echo ""
-echo "🌐 Frontend:      http://localhost"
-echo "📊 SIEM:          http://localhost/siem-dashboard.html"
-echo "🔍 Threat Hunt:   http://localhost/threat-hunting.html"
-echo "⚡ SOAR:           http://localhost/soar-platform.html"
-echo "📋 Compliance:    http://localhost/compliance-suite.html"
-echo "🔐 ZTNA:          http://localhost/ztna-gateway.html"
+echo "🌐 Frontend:           http://localhost"
+echo "🧭 Network Scanner:    http://localhost/network-scanner.html"
+echo "🧾 Log Analyzer:       http://localhost/log-analyzer.html"
+echo "🔐 Password Analyzer:  http://localhost/password-analyzer.html"
+echo "🔒 SSL Checker:        http://localhost/ssl-checker.html"
+echo "🧱 File Integrity:     http://localhost/file-integrity-monitor.html"
 echo ""
 echo "API Endpoints:"
-echo "🔗 SIEM API:      http://localhost/api/siem/"
-echo "🔗 Threat API:    http://localhost/api/threat/"
-echo "🔗 SOAR API:      http://localhost/api/soar/"
-echo "🔗 Compliance API: http://localhost/api/compliance/"
-echo "🔗 ZTNA API:      http://localhost/api/ztna/"
+echo "🔗 Network scan API:       http://localhost/api/scan"
+echo "🔗 Log analysis API:       http://localhost/api/analyze-log"
+echo "🔗 Password analysis API:  http://localhost/api/analyze-password"
+echo "🔗 SSL checker API:        http://localhost/api/check-ssl"
+echo "🔗 File integrity API:     http://localhost/api/monitor-integrity"
 echo ""
 echo "To stop all services: docker-compose down"
 echo "To view logs: docker-compose logs -f [service-name]"
