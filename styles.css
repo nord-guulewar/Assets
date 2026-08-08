@@ -73,22 +73,69 @@ body.dark-theme {
   color: var(--text-muted-light) !important;
   font-weight: 500;
   margin: 0 10px;
+  padding: 0.45rem 0.75rem;
+  border-radius: 999px;
   transition: var(--transition);
 }
 .dark-theme .nav-link { color: var(--text-muted-dark) !important; }
-.nav-link:hover, .nav-link.active { color: var(--accent) !important; }
+.nav-link:hover, .nav-link.active { color: var(--accent) !important; background: rgba(76, 185, 170, 0.1); }
+
+.navbar-nav {
+  align-items: center;
+}
+
+.navbar-collapse.show .nav-item {
+  margin: 0.35rem 0;
+}
 
 .navbar-collapse.show {
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 22px 40px rgba(76, 185, 170, 0.12);
 }
 
 .dark-theme .navbar-collapse.show {
   background: rgba(10, 11, 16, 0.94);
+  box-shadow: 0 22px 40px rgba(0, 0, 0, 0.25);
 }
 
-.navbar-collapse.show .nav-link,
+.navbar-collapse.show .navbar-nav {
+  padding: 0.85rem 1rem;
+}
+
+.navbar-collapse.show .nav-item + .nav-item {
+  margin-top: 0.4rem;
+}
+
+.navbar-collapse.show .nav-link {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border-radius: 16px;
+  color: var(--text-main-light) !important;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.dark-theme .navbar-collapse.show .nav-link {
+  color: var(--text-main-dark) !important;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.navbar-collapse.show .nav-link:hover,
+.navbar-collapse.show .nav-link.active {
+  background: rgba(76, 185, 170, 0.16);
+  color: var(--accent) !important;
+}
+
 .navbar-collapse.show .navbar-brand {
   color: inherit !important;
+}
+
+.navbar-collapse.show .theme-toggle-btn {
+  width: 100%;
+  display: inline-flex;
+  justify-content: center;
+  margin-top: 0.5rem;
 }
 
 .navbar-toggler,
@@ -221,20 +268,52 @@ body.homepage section.py-5 {
 
 /* --- TRACK CARDS --- */
 .track-card {
-  background: var(--card-light);
+  background: rgba(76, 185, 170, 0.08);
   border-radius: 24px;
   padding: 38px;
-  border: 1px solid rgba(0,0,0,0.06);
+  border: 1px solid rgba(76, 185, 170, 0.18);
   transition: var(--transition);
-  box-shadow: 0 18px 45px rgba(0,0,0,0.04);
+  box-shadow: 0 18px 45px rgba(76, 185, 170, 0.08);
 }
 .dark-theme .track-card {
   background: var(--card-dark);
   border-color: rgba(255,255,255,0.08);
+  box-shadow: 0 18px 45px rgba(0,0,0,0.18);
 }
 .track-card:hover {
   transform: translateY(-8px);
-  box-shadow: 0 26px 60px rgba(0, 255, 204, 0.09);
+  box-shadow: 0 26px 60px rgba(76, 185, 170, 0.12);
+}
+.track-card h4 {
+  color: var(--text-main-light);
+}
+.track-card p,
+.track-card ul li {
+  color: var(--text-muted-light);
+}
+.dark-theme .track-card h4,
+.dark-theme .track-card p,
+.dark-theme .track-card ul li {
+  color: var(--text-main-dark);
+}
+
+#about {
+  background: rgba(76, 185, 170, 0.04);
+}
+body:not(.dark-theme) #about {
+  background: rgba(76, 185, 170, 0.04);
+}
+body:not(.dark-theme) #about .track-card {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(76, 185, 170, 0.18);
+  box-shadow: 0 26px 70px rgba(76, 185, 170, 0.08);
+}
+body:not(.dark-theme) #about .track-card:hover {
+  background: rgba(255, 255, 255, 0.98);
+  box-shadow: 0 28px 70px rgba(76, 185, 170, 0.16);
+}
+.dark-theme #about {
+  background: transparent;
 }
 .track-header {
   display: flex;
